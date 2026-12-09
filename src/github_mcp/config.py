@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 StrList = Annotated[list[str], NoDecode]
@@ -128,7 +128,10 @@ class Settings(BaseSettings):
     # --- Transport ---------------------------------------------------------------
     transport: Literal["stdio", "http"] = Field(default="stdio", validation_alias="TRANSPORT")
     http_host: str = Field(default="127.0.0.1", validation_alias="HTTP_HOST")
-    http_port: int = Field(default=8000, ge=1, le=65535, validation_alias="HTTP_PORT")
+    # PORT is what Render/Railway/Heroku/Cloud Run inject; HTTP_PORT wins if both are set.
+    http_port: int = Field(
+        default=8000, ge=1, le=65535, validation_alias=AliasChoices("HTTP_PORT", "PORT")
+    )
     http_path: str = Field(default="/mcp", validation_alias="HTTP_PATH")
     mcp_auth_token: SecretStr | None = Field(default=None, validation_alias="MCP_AUTH_TOKEN")
 

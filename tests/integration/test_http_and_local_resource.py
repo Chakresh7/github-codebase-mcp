@@ -67,3 +67,21 @@ async def test_http_transport_requires_bearer(make_settings: Callable[..., Setti
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
+
+
+def test_platform_port_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PORT", "10000")
+    assert Settings(_env_file=None, LOCAL_ONLY=True).http_port == 10000  # type: ignore[call-arg]
+    monkeypatch.setenv("HTTP_PORT", "9000")
+    assert Settings(_env_file=None, LOCAL_ONLY=True).http_port == 9000  # type: ignore[call-arg]
+
+
+async def test_health_endpoint_is_public(make_settings: Callable[..., Settings]) -> None:
+    settings = make_settings(
+        GITHUB_TOKEN="", LOCAL_ONLY=True, TRANSPORT="http", MCP_AUTH_TOKEN=AUTH
+    )
+    app = create_server(settings).http_app()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.get("/health")
+    assert resp.status_code == 200 and resp.json()["status"] == "ok"

@@ -1,16 +1,16 @@
 # Hosted multi-user connector image (AUTH_MODE=github_oauth, TRANSPORT=http).
 FROM python:3.12-slim
 
+# FASTMCP_HOME holds OAuth proxy state (client registrations, encrypted user tokens):
+# mount a persistent volume there. The platform's $PORT is honoured (8000 when unset).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    # OAuth proxy state (client registrations, encrypted user tokens). Mount a volume here.
     FASTMCP_HOME=/data \
     AUTH_MODE=github_oauth \
     TRANSPORT=http \
-    HTTP_HOST=0.0.0.0 \
-    HTTP_PORT=8000
+    HTTP_HOST=0.0.0.0
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 

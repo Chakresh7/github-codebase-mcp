@@ -28,6 +28,11 @@ _ENV_PREFIXES = (
     "VALIDATE_TOKEN_ON_STARTUP",
     "DEFAULT_OWNER",
     "LOG_LEVEL",
+    "PORT",
+    "AUTH_MODE",
+    "PUBLIC_BASE_URL",
+    "OAUTH_",
+    "PER_USER_",
 )
 
 

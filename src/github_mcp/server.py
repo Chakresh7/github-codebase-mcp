@@ -8,12 +8,15 @@ import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.auth import TokenVerifier
 from fastmcp.server.auth.auth import AccessToken
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 
 from github_mcp import prompts, resources
 from github_mcp.config import ConfigurationError, Settings, check_startup_requirements
@@ -70,6 +73,41 @@ class StaticBearerVerifier(TokenVerifier):
         return None
 
 
+def _writable(directory: Path) -> bool:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        probe = directory / ".write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _ensure_writable_home() -> None:
+    """OAuth state lives under FASTMCP_HOME. If it isn't writable (e.g. a root-owned volume),
+    fall back to a temp dir so the service still starts, and say so loudly."""
+    import tempfile
+
+    import fastmcp
+
+    home = Path(fastmcp.settings.home)
+    if _writable(home):
+        return
+    fallback = Path(tempfile.gettempdir()) / "fastmcp-home"
+    if not _writable(fallback):
+        raise ConfigurationError(
+            f"Neither FASTMCP_HOME={home} nor {fallback} is writable; OAuth state can't be stored."
+        )
+    logger.warning(
+        "FASTMCP_HOME=%s is not writable; using %s instead. Sign-ins will NOT survive restarts. "
+        "Make the volume writable by uid 10001 or point FASTMCP_HOME at a writable path.",
+        home,
+        fallback,
+    )
+    fastmcp.settings.home = fallback
+
+
 def build_github_oauth(settings: Settings) -> Any:
     """GitHub sign-in for hosted multi-user deployments.
 
@@ -79,6 +117,8 @@ def build_github_oauth(settings: Settings) -> Any:
     tools per request (see OAuthUserTokenProvider).
     """
     from fastmcp.server.auth.providers.github import GitHubProvider
+
+    _ensure_writable_home()
 
     assert settings.github_oauth_client_id and settings.github_oauth_client_secret
     assert settings.public_base_url
@@ -153,6 +193,11 @@ def create_server(
         local.register(mcp, ctx)
     resources.register(mcp, ctx)
     prompts.register(mcp, ctx)
+
+    @mcp.custom_route("/health", methods=["GET"], include_in_schema=False)
+    async def health(request: Request) -> Response:
+        """Unauthenticated liveness probe for load balancers / PaaS health checks."""
+        return JSONResponse({"status": "ok", "mode": settings.auth_mode})
 
     mcp.app_context = ctx  # type: ignore[attr-defined]
     _log_startup(ctx)
